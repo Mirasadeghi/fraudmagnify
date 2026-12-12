@@ -376,14 +376,32 @@ def compare_policies(
             y_arr, s_arr, 0.10, loss_per_missed_fraud, cost_per_review, max_alerts_per_10k
         )
 
+    if cost_optimized_policy is not None and cost_optimized_policy["alerts_per_10000"] > 0:
+        low_cap = min(
+            float(max_alerts_per_10k) * 0.5,
+            max(5.0, float(cost_optimized_policy["alerts_per_10000"]) * 0.5),
+        )
+    else:
+        low_cap = float(max_alerts_per_10k) * 0.5
+
     low_alert_res = optimize_threshold(
         y_arr,
         s_arr,
         loss_per_missed_fraud=loss_per_missed_fraud,
         cost_per_review=cost_per_review,
-        max_alerts_per_10k=float(max_alerts_per_10k) * 0.5,
+        max_alerts_per_10k=low_cap,
     )
-    low_alert_policy = low_alert_res["selected_policy"]
+    if low_alert_res["feasible"]:
+        low_alert_policy = evaluate_policy(
+            y_arr,
+            s_arr,
+            low_alert_res["selected_threshold"],
+            loss_per_missed_fraud,
+            cost_per_review,
+            max_alerts_per_10k,
+        )
+    else:
+        low_alert_policy = None
 
     max_score = float(np.max(s_arr))
     no_alert_thr = min(1.0, max_score + 1e-6) if max_score < 1.0 else 1.0 + 1e-6

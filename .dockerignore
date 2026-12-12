@@ -1,0 +1,13 @@
+.git/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+data/
+artifacts/
+images/
+.DS_Store
+*.pyc
+.env
+kaggle.json

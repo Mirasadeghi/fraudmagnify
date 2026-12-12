@@ -1,0 +1,57 @@
+name: FraudMagnify CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-test-audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Ruff
+        run: ruff check .
+
+      - name: Run pytest
+        run: pytest -v
+
+      - name: Audit authored text for prohibited dash characters
+        run: |
+          python - <<'EOF'
+          from pathlib import Path
+
+          prohibited = ("\u2014", "\u2013")
+          extensions = {".py", ".md", ".toml", ".yml", ".yaml", ".txt"}
+          exact_names = {"Dockerfile", "LICENSE", ".gitignore"}
+          skip_dirs = {".git", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__", "data", "artifacts"}
+
+          bad = []
+          for path in Path(".").rglob("*"):
+              if not path.is_file():
+                  continue
+              if any(part in skip_dirs for part in path.parts):
+                  continue
+              if path.suffix in extensions or path.name in exact_names:
+                  text = path.read_text(encoding="utf-8")
+                  for ch in prohibited:
+                      if ch in text:
+                          bad.append((str(path), repr(ch)))
+          if bad:
+              raise SystemExit(f"Prohibited dash characters found: {bad}")
+          print("Dash audit passed with 0 prohibited characters.")
+          EOF

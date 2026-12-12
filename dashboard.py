@@ -92,7 +92,15 @@ def inject_brand_css() -> None:
             border: 1px solid {PALETTE["taupe"]};
             border-radius: 10px;
             padding: 0.95rem 1.1rem;
-            height: 100%;
+            min-height: 138px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }}
+        [data-testid="stMetricLabel"] p,
+        [data-testid="stMetricValue"],
+        [data-testid="stWidgetLabel"] p {{
+            color: {PALETTE["espresso"]} !important;
         }}
         .fm-kpi-label {{
             font-size: 0.85rem;
@@ -190,9 +198,16 @@ def build_policy_cost_chart(policies: dict[str, dict[str, Any]]) -> go.Figure:
     totals = []
     hover_texts = []
 
+    short_names = {
+        "Default (0.50)": "Default (0.50)",
+        "Cost-Optimized": "Cost-Opt.",
+        "High-Sensitivity": "High-Sens.",
+        "Low-Alert-Volume": "Low-Alert",
+        "No-Alert Baseline": "No-Alert",
+    }
     for name, p in policies.items():
         cap_tag = "Within cap." if p["within_capacity"] else "Over cap."
-        names.append(f"{name}<br>({cap_tag})")
+        names.append(f"{short_names.get(name, name)}<br>({cap_tag})")
         missed_costs.append(p["missed_fraud_cost_eur"])
         review_costs.append(p["manual_review_cost_eur"])
         totals.append(p["total_cost_eur"])
@@ -239,23 +254,37 @@ def build_policy_cost_chart(policies: dict[str, dict[str, Any]]) -> go.Figure:
     fig.update_layout(
         barmode="stack",
         title=dict(
-            text="Simulated Operating Cost by Decision Policy (Validation Split, Hypothetical EUR)",
+            text="Simulated Cost by Policy (Validation Split, EUR)",
             font=dict(color=PALETTE["deep_wine"], size=15),
+            y=0.95,
         ),
         paper_bgcolor=PALETTE["ivory"],
         plot_bgcolor=PALETTE["ivory"],
         font=dict(color=PALETTE["espresso"], size=12),
-        xaxis=dict(title="Decision Policy", showgrid=False, linecolor=PALETTE["taupe"]),
+        xaxis=dict(
+            title=dict(text="Decision Policy", font=dict(color=PALETTE["espresso"])),
+            tickfont=dict(color=PALETTE["espresso"], size=11),
+            showgrid=False,
+            linecolor=PALETTE["taupe"],
+        ),
         yaxis=dict(
-            title="Simulated Cost (EUR)",
+            title=dict(text="Simulated Cost (EUR)", font=dict(color=PALETTE["espresso"])),
+            tickfont=dict(color=PALETTE["espresso"], size=11),
             gridcolor=PALETTE["taupe"],
-            range=[0, max_total * 1.18],
+            range=[0, max_total * 1.2],
             tickprefix="EUR ",
             separatethousands=True,
         ),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
-        margin=dict(l=60, r=20, t=70, b=60),
-        height=390,
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0.0,
+            font=dict(color=PALETTE["espresso"], size=11),
+        ),
+        margin=dict(l=70, r=20, t=90, b=65),
+        height=400,
     )
     return fig
 
@@ -275,7 +304,7 @@ def build_local_shap_chart(explanation: dict[str, Any]) -> go.Figure:
     patterns = [
         "" if v >= 0 else "/" for v in values
     ]
-    text_labels = [f"{v:+.3f} ({d})" for v, d in zip(values, directions)]
+    text_labels = [f"{v:+.3f}" for v in values]
 
     fig = go.Figure(
         go.Bar(
@@ -288,29 +317,39 @@ def build_local_shap_chart(explanation: dict[str, Any]) -> go.Figure:
                 pattern=dict(shape=patterns, fgcolor=PALETTE["deep_wine"], solidity=0.2),
             ),
             text=text_labels,
-            textposition="auto",
+            textposition="outside",
+            cliponaxis=False,
             textfont=dict(color=PALETTE["espresso"], size=11),
-            hovertemplate="%{y}<br>SHAP log-odds contribution: %{x:+.4f}<extra></extra>",
+            customdata=directions,
+            hovertemplate=(
+                "%{y}<br>Direction: %{customdata}<br>SHAP log-odds: %{x:+.4f}<extra></extra>"
+            ),
         )
     )
     fig.add_vline(x=0.0, line_width=1.5, line_color=PALETTE["espresso"])
     max_abs = max((abs(v) for v in values), default=0.5)
-    pad = max(max_abs * 0.45, 0.25)
+    pad = max(max_abs * 0.42, 0.35)
     fig.update_layout(
         title=dict(
-            text="Top Local Feature Contributions (Log-Odds Scale)",
-            font=dict(color=PALETTE["deep_wine"], size=14),
+            text="Local SHAP Contributions (Burgundy: +Risk | Hatched: -Risk)",
+            font=dict(color=PALETTE["deep_wine"], size=13),
         ),
         paper_bgcolor=PALETTE["ivory"],
         plot_bgcolor=PALETTE["ivory"],
         font=dict(color=PALETTE["espresso"], size=12),
         xaxis=dict(
-            title="SHAP Value (Log-Odds Contribution)",
+            title=dict(text="SHAP Value (Log-Odds)", font=dict(color=PALETTE["espresso"])),
+            tickfont=dict(color=PALETTE["espresso"], size=11),
             gridcolor=PALETTE["taupe"],
             range=[-max_abs - pad, max_abs + pad],
         ),
-        yaxis=dict(title="Feature", showgrid=False),
-        margin=dict(l=20, r=20, t=50, b=45),
+        yaxis=dict(
+            title="",
+            tickfont=dict(color=PALETTE["espresso"], size=11),
+            showgrid=False,
+            automargin=True,
+        ),
+        margin=dict(l=10, r=25, t=55, b=45),
         height=340,
     )
     return fig
@@ -336,19 +375,25 @@ def build_global_importance_chart(global_importance: list[dict[str, Any]]) -> go
     max_val = max(values) if values else 1.0
     fig.update_layout(
         title=dict(
-            text="Global Feature Importance (Mean |SHAP| on Validation Sample)",
+            text="Global Feature Importance (Mean |SHAP|)",
             font=dict(color=PALETTE["deep_wine"], size=14),
         ),
         paper_bgcolor=PALETTE["ivory"],
         plot_bgcolor=PALETTE["ivory"],
         font=dict(color=PALETTE["espresso"], size=12),
         xaxis=dict(
-            title="Mean |SHAP| (Log-Odds)",
+            title=dict(text="Mean |SHAP| (Log-Odds)", font=dict(color=PALETTE["espresso"])),
+            tickfont=dict(color=PALETTE["espresso"], size=11),
             gridcolor=PALETTE["taupe"],
-            range=[0, max_val * 1.2],
+            range=[0, max_val * 1.25],
         ),
-        yaxis=dict(title="", showgrid=False),
-        margin=dict(l=20, r=20, t=50, b=45),
+        yaxis=dict(
+            title="",
+            tickfont=dict(color=PALETTE["espresso"], size=11),
+            showgrid=False,
+            automargin=True,
+        ),
+        margin=dict(l=10, r=25, t=50, b=45),
         height=320,
     )
     return fig
@@ -360,7 +405,7 @@ def score_via_api_or_local(
 ) -> tuple[dict[str, Any], str]:
     """Score one transaction via local FastAPI if running, falling back cleanly to model.py."""
     try:
-        with httpx.Client(timeout=0.4) as client:
+        with httpx.Client(timeout=1.5) as client:
             resp = client.post(f"{API_BASE_URL}/predict", json=record)
             if resp.status_code == 200:
                 return resp.json(), "FastAPI service (POST /predict)"
@@ -666,7 +711,7 @@ def main() -> None:
 
     chart_col, table_col = st.columns([1.25, 1.0])
     with chart_col:
-        st.plotly_chart(build_policy_cost_chart(policies), width="stretch")
+        st.plotly_chart(build_policy_cost_chart(policies), width="stretch", theme=None)
 
     with table_col:
         st.markdown("**Policy Comparison (Validation Split, Simulated EUR)**")
@@ -675,12 +720,9 @@ def main() -> None:
                 "Policy": name,
                 "Thr": round(p["threshold"], 2),
                 "Recall": f"{p['recall'] * 100:.1f}%",
-                "Prec.": f"{p['precision'] * 100:.1f}%",
                 "Reviews": p["review_workload"],
-                "Missed (EUR)": int(round(p["missed_fraud_cost_eur"])),
-                "Review (EUR)": int(round(p["manual_review_cost_eur"])),
                 "Total (EUR)": int(round(p["total_cost_eur"])),
-                "Capacity": "OK" if p["within_capacity"] else "Over",
+                "Cap.": "OK" if p["within_capacity"] else "Over",
             }
             for name, p in policies.items()
         ]
@@ -701,11 +743,11 @@ def main() -> None:
     )
 
     top_queue = queue_df.head(50).copy()
-    top_queue["Review Recommendation"] = np.where(
+    top_queue["Decision"] = np.where(
         top_queue["risk_score"] >= frozen_threshold, "Manual Review", "No Review"
     )
-    top_queue["Known Benchmark Outcome"] = np.where(
-        top_queue["Class"] == 1, "Benchmark Fraud (1)", "Benchmark Legitimate (0)"
+    top_queue["Benchmark"] = np.where(
+        top_queue["Class"] == 1, "Fraud (1)", "Legitimate (0)"
     )
 
     display_queue = top_queue[
@@ -713,22 +755,22 @@ def main() -> None:
             "transaction_id",
             "Amount",
             "risk_score",
-            "Review Recommendation",
-            "Known Benchmark Outcome",
+            "Decision",
+            "Benchmark",
         ]
     ].rename(
         columns={
-            "transaction_id": "Transaction ID",
-            "Amount": "Amount (Units)",
-            "risk_score": "Model Risk Score",
+            "transaction_id": "ID",
+            "Amount": "Amount",
+            "risk_score": "Score",
         }
     )
 
-    q_col, exp_col = st.columns([1.0, 1.2])
+    q_col, exp_col = st.columns([1.05, 1.15])
     with q_col:
         st.markdown("**Top Suspicious Test Transactions (Ordered by Risk Score)**")
         st.dataframe(
-            display_queue.style.format({"Amount (Units)": "{:.2f}", "Model Risk Score": "{:.4f}"}),
+            display_queue.style.format({"Amount": "{:.2f}", "Score": "{:.4f}"}),
             hide_index=True,
             height=360,
             width="stretch",
@@ -751,7 +793,7 @@ def main() -> None:
             explainer=explainer,
         )
 
-        d1, d2, d3 = st.columns(3)
+        d1, d2, d3 = st.columns([0.85, 1.4, 0.85])
         d1.metric("Risk Score", f"{pred_result['risk_score']:.4f}")
         d2.metric(
             "Recommendation",
@@ -759,7 +801,7 @@ def main() -> None:
         )
         d3.metric("Amount (Units)", f"{float(selected_row.iloc[0]['Amount']):.2f}")
 
-        st.plotly_chart(build_local_shap_chart(local_exp), width="stretch")
+        st.plotly_chart(build_local_shap_chart(local_exp), width="stretch", theme=None)
         st.caption(
             f"Scoring source: {scoring_source}. Base log-odds: {local_exp['base_value']:.4f}. "
             f"{local_exp['scale_description']} "
@@ -795,14 +837,14 @@ def main() -> None:
         cm_df = pd.DataFrame(
             [
                 {
-                    "Benchmark Outcome": "Fraud (Class = 1)",
-                    "Flagged for Review": test_opt["tp"],
-                    "Not Flagged": test_opt["fn"],
+                    "Outcome": "Fraud (1)",
+                    "Flagged": test_opt["tp"],
+                    "Unflagged": test_opt["fn"],
                 },
                 {
-                    "Benchmark Outcome": "Legitimate (Class = 0)",
-                    "Flagged for Review": test_opt["fp"],
-                    "Not Flagged": test_opt["tn"],
+                    "Outcome": "Legitimate (0)",
+                    "Flagged": test_opt["fp"],
+                    "Unflagged": test_opt["tn"],
                 },
             ]
         )
@@ -820,6 +862,7 @@ def main() -> None:
         st.plotly_chart(
             build_global_importance_chart(summary.get("global_importance", [])),
             width="stretch",
+            theme=None,
         )
 
     with st.expander("Technical Details, Validation Model Comparison, and Limitations"):
