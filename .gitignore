@@ -1,0 +1,26 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Raw dataset and generated model artifacts
+data/
+artifacts/
+
+# OS and IDE files
+.DS_Store
+.vscode/
+.idea/
+
+# Credentials and environment variables
+.env
+.env.*
+kaggle.json
+*.pem
+*.key
