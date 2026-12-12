@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -55,6 +56,22 @@ CHART = {
 PLOT_CONFIG = {"displayModeBar": False}
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 API_BASE_URL = os.environ.get("FRAUDMAGNIFY_API_URL", "http://127.0.0.1:8003")
+GITHUB_REPO_URL = "https://github.com/Mirasadeghi/fraudmagnify"
+
+
+def resolve_dashboard_mode(
+    model_path: Path = DEFAULT_MODEL_PATH,
+    summary_path: Path = DEFAULT_SUMMARY_PATH,
+    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+) -> tuple[str, list[str]]:
+    """Determine whether to load real artifacts, standalone demo mode, or report partial state."""
+    paths = [model_path, summary_path, predictions_path]
+    missing = [p.name for p in paths if not p.is_file()]
+    if not missing:
+        return "real", []
+    if len(missing) == len(paths):
+        return "demo", missing
+    return "incomplete", missing
 
 
 def inject_minimal_styles() -> None:
@@ -73,6 +90,12 @@ def inject_minimal_styles() -> None:
             margin-bottom: 0.75rem;
             flex-wrap: wrap;
         }}
+        .fm-brand-row {{
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }}
         .fm-brand-name {{
             font-size: 1.65rem;
             font-weight: 700;
@@ -80,6 +103,33 @@ def inject_minimal_styles() -> None:
             color: {BRAND["deep_wine"]};
             line-height: 1.1;
             margin: 0;
+        }}
+        .fm-demo-tag {{
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: {BRAND["burgundy"]};
+            background-color: {BRAND["stone"]};
+            border: 1px solid {BRAND["taupe"]};
+            border-radius: 6px;
+            padding: 0.16rem 0.55rem;
+            line-height: 1.3;
+        }}
+        .fm-demo-notice {{
+            font-size: 0.88rem;
+            color: {BRAND["espresso"]};
+            background-color: {CHART["surface"]};
+            border: 1px solid {BRAND["stone"]};
+            border-left: 3px solid {BRAND["taupe"]};
+            border-radius: 6px;
+            padding: 0.55rem 0.85rem;
+            margin: 0 0 0.75rem 0;
+            line-height: 1.45;
+        }}
+        .fm-demo-notice a {{
+            color: {BRAND["burgundy"]};
+            font-weight: 600;
+            text-decoration: underline;
         }}
         .fm-brand-sub {{
             font-size: 0.93rem;
@@ -810,30 +860,27 @@ def main() -> None:
     )
     inject_minimal_styles()
 
-    artifacts_exist = (
-        DEFAULT_MODEL_PATH.is_file()
-        and DEFAULT_SUMMARY_PATH.is_file()
-        and DEFAULT_PREDICTIONS_PATH.is_file()
+    mode, missing_files = resolve_dashboard_mode(
+        DEFAULT_MODEL_PATH, DEFAULT_SUMMARY_PATH, DEFAULT_PREDICTIONS_PATH
     )
+    if mode == "incomplete":
+        st.error(
+            "Incomplete local artifacts in 'artifacts/'. Missing: "
+            f"{', '.join(missing_files)}. Run `python train.py` to regenerate all artifacts."
+        )
+        st.stop()
 
-    if artifacts_exist:
-        model_artifact, explainer = load_cached_model_and_explainer()
-        summary, predictions = load_cached_eval_and_predictions()
-        is_demo = bool(summary.get("is_synthetic_demo", False))
-    else:
-        st.warning(
-            "Local model artifacts were not found in 'artifacts/'. Run `python train.py` "
-            "with `data/creditcard.csv` to load real benchmark results.",
-            title="Synthetic preview mode",
-        )
-        use_demo = st.checkbox(
-            "Enable synthetic demonstration mode (generated fixtures, not real Kaggle data)",
-            value=True,
-        )
-        if not use_demo:
-            st.stop()
-        model_artifact, explainer, summary, predictions = load_cached_synthetic_bundle()
-        is_demo = True
+    try:
+        if mode == "real":
+            model_artifact, explainer = load_cached_model_and_explainer()
+            summary, predictions = load_cached_eval_and_predictions()
+            is_demo = bool(summary.get("is_synthetic_demo", False))
+        else:
+            model_artifact, explainer, summary, predictions = load_cached_synthetic_bundle()
+            is_demo = True
+    except Exception as exc:
+        st.error(f"Failed to load dashboard data: {exc}")
+        st.stop()
 
     val_df = predictions["validation"]
     queue_df = predictions["review_queue"]
@@ -843,10 +890,11 @@ def main() -> None:
     if "sim_threshold" not in st.session_state:
         st.session_state["sim_threshold"] = frozen_threshold
 
-    # Compact product header
+    # Compact product header (always first visible content)
+    demo_badge_html = '<span class="fm-demo-tag">Public demo</span>' if is_demo else ""
     scope_text = (
-        f"<strong>Synthetic demonstration data</strong><br>"
-        f"Validation demo ({len(val_df):,} txns) | Frozen threshold: {frozen_threshold:g}"
+        f"<strong>Synthetic fixtures ({len(val_df):,} txns)</strong><br>"
+        f"Demo threshold: {frozen_threshold:g} | Not historical ULB data"
         if is_demo
         else f"<strong>Validation split ({len(val_df):,} txns)</strong><br>"
         f"Frozen test threshold: {frozen_threshold:g} | Simulated EUR assumptions"
@@ -855,7 +903,10 @@ def main() -> None:
         f"""
         <div class="fm-top">
             <div>
-                <div class="fm-brand-name">FraudMagnify</div>
+                <div class="fm-brand-row">
+                    <span class="fm-brand-name">FraudMagnify</span>
+                    {demo_badge_html}
+                </div>
                 <div class="fm-brand-sub">Fraud detection and cost intelligence</div>
                 <p class="fm-brand-desc">
                     Compare fraud detection policies by financial cost and review workload.
@@ -867,10 +918,16 @@ def main() -> None:
     )
 
     if is_demo:
-        st.info(
-            "Displayed metrics, charts, and sample transactions come from synthetic fixtures "
-            "generated in memory, not the ULB Kaggle dataset.",
-            title="Synthetic demonstration mode",
+        st.html(
+            f"""
+            <div class="fm-demo-notice">
+                Explore the simulator using synthetic transaction data. Historical benchmark
+                results are available on
+                <a href="{GITHUB_REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>.
+                This public demo uses in-memory synthetic fixtures rather than the historical
+                ULB dataset or the trained fraud model.
+            </div>
+            """
         )
 
     # Read current simulator assumptions (default values on first run)
@@ -1429,6 +1486,12 @@ def main() -> None:
                 },
             )
             st.caption(summary.get("time_feature_note", ""))
+
+        if is_demo:
+            st.markdown(
+                "**Local benchmark setup:** Place `data/creditcard.csv` locally and run "
+                "`python train.py` to evaluate the trained XGBoost model on the ULB dataset."
+            )
 
         st.markdown("**Prototype limitations and responsible AI notice**")
         st.markdown(

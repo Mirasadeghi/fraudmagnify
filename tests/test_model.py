@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
+from streamlit.testing.v1 import AppTest
 
+import dashboard
 from model import (
     FEATURE_COLUMNS,
     chronological_split,
@@ -225,3 +229,46 @@ def test_prediction_shap_and_tradeoff_text_on_synthetic_bundle() -> None:
     msg = describe_policy_tradeoff(p_low, p_def)
     assert "Compared with the default 0.50 policy" in msg
     assert "simulated" in msg.lower()
+
+
+def test_dashboard_mode_resolution_and_standalone_public_demo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m_path = tmp_path / "selected_model.joblib"
+    s_path = tmp_path / "evaluation_summary.json"
+    p_path = tmp_path / "predictions.joblib"
+
+    assert dashboard.resolve_dashboard_mode(m_path, s_path, p_path) == (
+        "demo",
+        ["selected_model.joblib", "evaluation_summary.json", "predictions.joblib"],
+    )
+
+    m_path.write_text("partial", encoding="utf-8")
+    mode, missing = dashboard.resolve_dashboard_mode(m_path, s_path, p_path)
+    assert mode == "incomplete"
+    assert missing == ["evaluation_summary.json", "predictions.joblib"]
+
+    s_path.write_text("{}", encoding="utf-8")
+    p_path.write_text("x", encoding="utf-8")
+    assert dashboard.resolve_dashboard_mode(m_path, s_path, p_path) == ("real", [])
+
+    # Verify standalone public demo starts cleanly without warnings, info banners, or checkbox.
+    empty_dir = tmp_path / "empty_artifacts"
+    monkeypatch.setattr(dashboard, "DEFAULT_MODEL_PATH", empty_dir / "selected_model.joblib")
+    monkeypatch.setattr(dashboard, "DEFAULT_SUMMARY_PATH", empty_dir / "evaluation_summary.json")
+    monkeypatch.setattr(dashboard, "DEFAULT_PREDICTIONS_PATH", empty_dir / "predictions.joblib")
+
+    at = AppTest.from_string("import dashboard\ndashboard.main()", default_timeout=60).run()
+    assert len(at.exception) == 0
+    assert len(at.warning) == 0
+    assert len(at.info) == 0
+    assert len(at.error) == 0
+    assert len(at.checkbox) == 0
+
+    # Verify partial local artifacts surface an explicit error instead of silently falling back.
+    monkeypatch.setattr(dashboard, "DEFAULT_MODEL_PATH", m_path)
+    monkeypatch.setattr(dashboard, "DEFAULT_SUMMARY_PATH", empty_dir / "evaluation_summary.json")
+    at_err = AppTest.from_string("import dashboard\ndashboard.main()", default_timeout=60).run()
+    assert len(at_err.exception) == 0
+    assert len(at_err.error) == 1
+    assert "Incomplete local artifacts" in at_err.error[0].value
