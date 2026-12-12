@@ -18,6 +18,10 @@ artifacts/
 .vscode/
 .idea/
 
+# Local third-party agent skills
+.agents/
+.claude/
+
 # Credentials and environment variables
 .env
 .env.*

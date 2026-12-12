@@ -38,7 +38,7 @@ jobs:
           prohibited = ("\u2014", "\u2013")
           extensions = {".py", ".md", ".toml", ".yml", ".yaml", ".txt"}
           exact_names = {"Dockerfile", "LICENSE", ".gitignore"}
-          skip_dirs = {".git", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__", "data", "artifacts"}
+          skip_dirs = {".git", ".agents", ".claude", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__", "data", "artifacts"}
 
           bad = []
           for path in Path(".").rglob("*"):

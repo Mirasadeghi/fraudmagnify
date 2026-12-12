@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from model import (
@@ -21,7 +23,8 @@ from model import (
 class TransactionRequest(BaseModel):
     """Strict schema for scoring a single transaction compatible with the trained model."""
 
-    model_config = ConfigDict(extra="forbid")
+    # Strict mode rejects booleans and numeric strings instead of silently converting them.
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     V1: float
     V2: float
@@ -96,6 +99,16 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Report invalid input without echoing submitted values (they can hold NaN or Inf)."""
+    problems = [
+        {"field": ".".join(str(part) for part in err["loc"]), "message": err["msg"]}
+        for err in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": problems})
 
 
 @app.get("/health")

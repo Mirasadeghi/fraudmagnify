@@ -195,8 +195,10 @@ def evaluate_policy(
     review_workload = int(tp + fp)
     alerts_per_1000 = float(review_workload / total_transactions * 1000.0)
     alerts_per_10000 = float(review_workload / total_transactions * 10000.0)
-    max_allowed_reviews = float(max_alerts_per_10k / 10000.0 * total_transactions)
-    within_capacity = bool(alerts_per_10000 <= float(max_alerts_per_10k) + 1e-9)
+    max_allowed_reviews = int(
+        math.floor((float(max_alerts_per_10k) / 10000.0) * total_transactions + 1e-9)
+    )
+    within_capacity = bool(review_workload <= max_allowed_reviews)
 
     precision = float(tp / review_workload) if review_workload > 0 else 0.0
     recall = float(tp / total_fraud) if total_fraud > 0 else 0.0
@@ -218,7 +220,7 @@ def evaluate_policy(
         "alerts_per_1000": round(alerts_per_1000, 2),
         "alerts_per_10000": round(alerts_per_10000, 2),
         "max_alerts_per_10k": float(max_alerts_per_10k),
-        "max_allowed_reviews": round(max_allowed_reviews, 1),
+        "max_allowed_reviews": max_allowed_reviews,
         "within_capacity": within_capacity,
         "precision": round(precision, 4),
         "recall": round(recall, 4),
@@ -255,13 +257,18 @@ def compute_classification_metrics(
     return policy
 
 
+def no_alert_threshold(scores: Any) -> float:
+    """Return a threshold just above the highest score, so no transaction is flagged."""
+    max_score = float(np.max(scores))
+    return min(1.0, max_score + 1e-6) if max_score < 1.0 else 1.0 + 1e-6
+
+
 def generate_candidate_thresholds(scores: np.ndarray) -> np.ndarray:
     """Build deterministic candidate thresholds across grid, tail quantiles, and boundaries."""
     s_arr = np.asarray(scores, dtype=float)
     grid = np.linspace(0.01, 0.99, 99)
     tail_quantiles = np.quantile(s_arr, np.linspace(0.95, 0.9995, 40))
-    no_alert = min(1.0, float(np.max(s_arr)) + 1e-6) if float(np.max(s_arr)) < 1.0 else 1.0 + 1e-6
-    parts = [np.array([0.0, 0.5, no_alert]), grid, tail_quantiles]
+    parts = [np.array([0.0, 0.5, no_alert_threshold(s_arr)]), grid, tail_quantiles]
     if len(s_arr) <= 500:
         parts.append(np.unique(s_arr))
     candidates = np.unique(np.round(np.concatenate(parts), 6))
@@ -403,10 +410,13 @@ def compare_policies(
     else:
         low_alert_policy = None
 
-    max_score = float(np.max(s_arr))
-    no_alert_thr = min(1.0, max_score + 1e-6) if max_score < 1.0 else 1.0 + 1e-6
     no_alert_policy = evaluate_policy(
-        y_arr, s_arr, no_alert_thr, loss_per_missed_fraud, cost_per_review, max_alerts_per_10k
+        y_arr,
+        s_arr,
+        no_alert_threshold(s_arr),
+        loss_per_missed_fraud,
+        cost_per_review,
+        max_alerts_per_10k,
     )
 
     policies: dict[str, dict[str, Any]] = {
@@ -729,6 +739,9 @@ def generate_synthetic_demo_bundle(
         ),
         "test_metrics_default": compute_classification_metrics(
             test_df["Class"], test_scores, DEFAULT_THRESHOLD
+        ),
+        "test_metrics_no_alert": compute_classification_metrics(
+            test_df["Class"], test_scores, no_alert_threshold(test_scores)
         ),
         "global_importance": global_imp,
         "validation_comparison": {},

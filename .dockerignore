@@ -1,4 +1,6 @@
 .git/
+.agents/
+.claude/
 .venv/
 venv/
 __pycache__/

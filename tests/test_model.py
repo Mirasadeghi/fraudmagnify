@@ -69,6 +69,26 @@ def test_optimize_threshold_respects_review_capacity_constraint() -> None:
     assert res["selected_policy"]["within_capacity"] is True
 
 
+def test_review_capacity_uses_hard_integer_maximum() -> None:
+    # 56,746 rows at 100 alerts per 10,000 allows at most 567 reviews (568 exceeds 100.0/10k).
+    n = 56746
+    y_true = np.zeros(n, dtype=int)
+    y_true[:10] = 1
+    scores = np.zeros(n, dtype=float)
+    scores[:567] = 0.8
+    scores[567] = 0.6
+
+    at_limit = evaluate_policy(y_true, scores, threshold=0.7, max_alerts_per_10k=100.0)
+    assert at_limit["max_allowed_reviews"] == 567
+    assert isinstance(at_limit["max_allowed_reviews"], int)
+    assert at_limit["review_workload"] == 567
+    assert at_limit["within_capacity"] is True
+
+    over_limit = evaluate_policy(y_true, scores, threshold=0.5, max_alerts_per_10k=100.0)
+    assert over_limit["review_workload"] == 568
+    assert over_limit["within_capacity"] is False
+
+
 def test_optimize_threshold_handles_infeasible_capacity_and_boundaries() -> None:
     y_true = np.array([1, 0, 0, 0, 0])
     scores = np.array([0.9, 0.8, 0.7, 0.6, 0.5])
@@ -197,6 +217,9 @@ def test_prediction_shap_and_tradeoff_text_on_synthetic_bundle() -> None:
     assert "log-odds" in exp["scale_description"]
 
     val_df = bundle["predictions"]["validation"]
+    no_alert = bundle["summary"]["test_metrics_no_alert"]
+    assert no_alert["review_workload"] == 0
+    assert no_alert["total_cost_eur"] == no_alert["total_fraud"] * 500.0
     p_low = evaluate_policy(val_df["Class"], val_df["risk_score"], threshold=0.20)
     p_def = evaluate_policy(val_df["Class"], val_df["risk_score"], threshold=0.50)
     msg = describe_policy_tradeoff(p_low, p_def)

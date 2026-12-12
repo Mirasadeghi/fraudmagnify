@@ -27,6 +27,7 @@ from model import (
     compute_classification_metrics,
     compute_global_importance,
     deduplicate_transactions,
+    no_alert_threshold,
     optimize_threshold,
     score_dataframe,
 )
@@ -198,7 +199,7 @@ def run_training(data_path: Path, artifacts_dir: Path) -> dict[str, Any]:
     clean_df, dedup_stats = deduplicate_transactions(raw_df)
     train_df, val_df, test_df = chronological_split(clean_df, train_frac=0.6, val_frac=0.2)
 
-    # Verify zero exact full-row overlap across splits.
+    # Verify that no timestamp appears in more than one split.
     assert set(train_df["Time"]).isdisjoint(set(val_df["Time"]))
     assert set(val_df["Time"]).isdisjoint(set(test_df["Time"]))
 
@@ -275,12 +276,9 @@ def run_training(data_path: Path, artifacts_dir: Path) -> dict[str, Any]:
     test_scores = score_dataframe(model_artifact, X_test)
     test_default = compute_classification_metrics(y_test, test_scores, DEFAULT_THRESHOLD)
     test_optimized = compute_classification_metrics(y_test, test_scores, frozen_threshold)
-    no_alert_thr = (
-        min(1.0, float(np.max(test_scores)) + 1e-6)
-        if float(np.max(test_scores)) < 1.0
-        else 1.0 + 1e-6
+    test_no_alert = compute_classification_metrics(
+        y_test, test_scores, no_alert_threshold(test_scores)
     )
-    test_no_alert = compute_classification_metrics(y_test, test_scores, no_alert_thr)
 
     val_policies = compare_policies(
         y_val,

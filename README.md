@@ -64,7 +64,7 @@ uvicorn api:app --host 127.0.0.1 --port 8003
 streamlit run dashboard.py --server.port 8503
 ```
 
-- Dashboard: `http://127.0.0.1:8503` (supports Synthetic Demonstration Mode if `artifacts/` have not been generated yet)
+- Dashboard: `http://127.0.0.1:8503` (runs standalone in Synthetic Demonstration Mode without `data/`, `artifacts/`, or the FastAPI server; compatible with free Streamlit Community Cloud using `requirements.txt` and Python 3.11)
 - API OpenAPI docs: `http://127.0.0.1:8003/docs`
 
 ### Optional Docker Setup
@@ -161,7 +161,7 @@ Assumptions: `EUR 500` loss per missed fraud case, `EUR 8` per manual review (`T
 | Test (Frozen) | Frozen Optimized | 0.21 | 57 / 17 / 47 | 104 | 8,500 | 832 | 9,332 |
 | Test (Frozen) | No-Alert Baseline | >0.996 | 0 / 74 / 0 | 0 | 37,000 | 0 | 37,000 |
 
-Notice the realistic out-of-time behavior on the untouched test split: both `0.21` and `0.50` captured `57/74` fraud cases, while `0.21` triggered `28` additional false alerts (`EUR 224` higher simulated review cost than `0.50`), yet both remained far below the `EUR 37,000` no-alert baseline and well within capacity.
+On the untouched test split, the validation advantage of `0.21` (`-14.8%`, `EUR 7,464` to `EUR 6,356`) did not carry over: both `0.21` and `0.50` captured `57/74` fraud cases, while `0.21` triggered `28` additional false alerts. Simulated test cost was `EUR 9,332` at `0.21` versus `EUR 9,108` at `0.50` (`+2.5%`, `EUR 224` higher, all extra review cost). The threshold was frozen on validation and deliberately not changed after seeing test results. With only `57` validation and `74` test fraud cases, one or two fraud cases move the cost by `EUR 500` to `EUR 1,000`, so this difference is not evidence of a cause such as data drift. Both policies remain far below the `EUR 37,000` no-alert baseline and well within capacity.
 
 ---
 
@@ -193,7 +193,9 @@ FraudMagnify uses `shap.TreeExplainer` for the selected XGBoost model (and `shap
 - **Prototype status:** Educational decision support prototype only; not validated for production banking deployment or automated transaction blocking.
 - **Data constraints:** Covers 48 hours of historical European cardholder transactions (September 2013). Features `V1`-`V28` are anonymized PCA components whose original domain meanings cannot be reconstructed, and the dataset does not explicitly verify the currency of `Amount`.
 - **Score and SHAP interpretation:** Model outputs are uncalibrated risk scores (not calibrated probabilities), and SHAP contributions explain model log-odds behavior rather than causal proof.
-- **Licenses:** FraudMagnify source code is released under the [MIT License](LICENSE). The third-party ULB dataset (`mlg-ulb/creditcardfraud`) is governed separately by its Open Database License (DbCL v1.0) and is not redistributed in this repository.
+- **Licenses:** FraudMagnify source code is released under the [MIT License](LICENSE). The third-party ULB dataset (`mlg-ulb/creditcardfraud`) is governed separately: Kaggle lists it under the Open Database License (database) and the Database Contents License, DbCL v1.0 (contents). Check the Kaggle dataset page for the current terms. The dataset is not redistributed in this repository.
+- **Generated artifacts:** `artifacts/` (model, predictions, evaluation summary) contains rows and statistics derived from the dataset, including sample transactions, so it is gitignored and should not be published. A hosted or cloud demo uses the built-in synthetic demonstration mode instead.
+- **Duplicates across splits:** Only exact duplicate rows (including `Time`) were removed. After that, `1,720` of the `56,744` test rows still have a feature-identical row (same `V1`-`V28` and `Amount`, different `Time`) in the earlier splits. None of those test rows is fraud and no labels disagree, but this overlap was not removed.
 
 ---
 

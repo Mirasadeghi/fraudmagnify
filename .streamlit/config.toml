@@ -4,7 +4,22 @@ primaryColor = "#4F171A"
 backgroundColor = "#ECE8E7"
 secondaryBackgroundColor = "#D5D2CF"
 textColor = "#1C0908"
-font = "sans serif"
+borderColor = "#A9A19C"
+linkColor = "#4F171A"
+linkUnderline = false
+dataframeBorderColor = "#A9A19C"
+dataframeHeaderBackgroundColor = "#D5D2CF"
+dataframeHeaderTextColor = "#1C0908"
+font = "sans-serif"
+baseFontSize = 15
+headingFontSizes = ["26px", "20px", "16px", "15px", "14px", "13px"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 700
+baseRadius = "8px"
+buttonRadius = "8px"
+paddingTop = "1.25rem"
+paddingBottom = "2rem"
 
 [browser]
 gatherUsageStats = false

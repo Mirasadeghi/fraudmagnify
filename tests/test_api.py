@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import joblib
@@ -23,7 +24,7 @@ def _stage_synthetic_api_artifacts(tmp_path: Path, monkeypatch) -> None:
     summary_path = tmp_path / "evaluation_summary.json"
     joblib.dump(bundle["model_artifact"], model_path)
     summary_path.write_text(
-        __import__("json").dumps(bundle["summary"]),
+        json.dumps(bundle["summary"]),
         encoding="utf-8",
     )
     monkeypatch.setattr(api, "DEFAULT_MODEL_PATH", model_path)
@@ -98,3 +99,18 @@ def test_predict_valid_and_invalid_inputs(tmp_path: Path, monkeypatch) -> None:
         nan_payload = _sample_payload()
         nan_payload["V2"] = "NaN"  # type: ignore[assignment]
         assert client.post("/predict", json=nan_payload).status_code == 422
+
+        # Booleans and numeric strings are not accepted as numbers
+        for bad_value in (True, "1.5"):
+            coerced = _sample_payload()
+            coerced["V3"] = bad_value  # type: ignore[assignment]
+            assert client.post("/predict", json=coerced).status_code == 422
+
+        # Raw NaN token (not valid JSON) must give a clean 422, not a server error
+        json_header = {"content-type": "application/json"}
+        resp = client.post("/predict", content='{"V1": NaN}', headers=json_header)
+        assert resp.status_code == 422
+        full_nan = json.dumps(_sample_payload()).replace('"V4": 0.2', '"V4": NaN')
+        resp = client.post("/predict", content=full_nan, headers=json_header)
+        assert resp.status_code == 422
+        assert "NaN" not in resp.text
