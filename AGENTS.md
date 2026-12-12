@@ -26,4 +26,4 @@ Tagline: Detect smarter. Reduce losses.
 ## Status
 
 - Phase 1-19: Local implementation, training, FastAPI service, Streamlit dashboard, pytest suite, Docker image build/test, GitHub Actions CI workflow, browser visual verification, screenshots, and README completed.
-- Final release review and UI redesign completed locally: hard integer review capacity enforced in `model.py`, strict API input validation hardened in `api.py`, dashboard redesigned using official `frontend-design`, `developing-with-streamlit`, and `data-visualization` skills (kept local in `.agents/skills/` and gitignored), multi-viewport visual verification passed, standalone synthetic mode verified (Streamlit Community Cloud ready), and screenshots refreshed. External GitHub push, public hosting, and remote CI remain pending user authorization.
+- Public Release v1.0.0 published to https://github.com/Mirasadeghi/fraudmagnify (remote CI passing) and deployed in standalone Synthetic Demonstration Mode at https://fraudmagnify.streamlit.app.

@@ -1,10 +1,17 @@
 # FraudMagnify
 
+[![FraudMagnify CI](https://github.com/Mirasadeghi/fraudmagnify/actions/workflows/ci.yml/badge.svg)](https://github.com/Mirasadeghi/fraudmagnify/actions/workflows/ci.yml)
+
 **Explainable Fraud & Cost Intelligence** - *Detect smarter. Reduce losses.*
+
+- **Live Demo (Synthetic Mode):** https://fraudmagnify.streamlit.app
+- **Repository:** https://github.com/Mirasadeghi/fraudmagnify
 
 > **Can a more accurate fraud detection model actually cost a business more money?**
 
 FraudMagnify is an educational, end-to-end FinTech machine learning prototype that links fraud classification directly to operational review costs and analyst capacity. Instead of judging models solely by default accuracy or a fixed `0.50` score cutoff, it selects operating thresholds by minimizing simulated total cost (`missed fraud losses + manual review workload`) subject to human investigation capacity.
+
+The hosted demo at https://fraudmagnify.streamlit.app runs the same `dashboard.py` entrypoint in standalone **Synthetic Demonstration Mode** using in-memory synthetic fixtures (not the ULB Kaggle dataset or real banking transactions), requiring no local dataset, private model artifacts, or separate API server.
 
 ---
 
@@ -44,7 +51,7 @@ FraudMagnify is an educational, end-to-end FinTech machine learning prototype th
 ### Native macOS / Local Setup
 
 ```bash
-git clone <your-repo-url> fraudmagnify
+git clone https://github.com/Mirasadeghi/fraudmagnify.git
 cd fraudmagnify
 
 # On macOS Apple Silicon, XGBoost requires OpenMP:
@@ -195,7 +202,7 @@ FraudMagnify uses `shap.TreeExplainer` for the selected XGBoost model (and `shap
 - **Score and SHAP interpretation:** Model outputs are uncalibrated risk scores (not calibrated probabilities), and SHAP contributions explain model log-odds behavior rather than causal proof.
 - **Licenses:** FraudMagnify source code is released under the [MIT License](LICENSE). The third-party ULB dataset (`mlg-ulb/creditcardfraud`) is governed separately: Kaggle lists it under the Open Database License (database) and the Database Contents License, DbCL v1.0 (contents). Check the Kaggle dataset page for the current terms. The dataset is not redistributed in this repository.
 - **Generated artifacts:** `artifacts/` (model, predictions, evaluation summary) contains rows and statistics derived from the dataset, including sample transactions, so it is gitignored and should not be published. A hosted or cloud demo uses the built-in synthetic demonstration mode instead.
-- **Duplicates across splits:** Only exact duplicate rows (including `Time`) were removed. After that, `1,720` of the `56,744` test rows still have a feature-identical row (same `V1`-`V28` and `Amount`, different `Time`) in the earlier splits. None of those test rows is fraud and no labels disagree, but this overlap was not removed.
+- **Duplicates and source-level PCA:** Only exact duplicate rows (including `Time`) were removed. After that, `1,720` of the `56,744` test rows still have a feature-identical row (same `V1`-`V28` and `Amount`, different `Time`) in earlier splits (`561` validation rows match train features). None of those overlapping rows is fraud and no labels disagree, but recurring legitimate patterns remain across splits. In addition, the PCA transformation (`V1`-`V28`) was computed by the dataset authors before publication, so source-level leakage cannot be independently ruled out.
 
 ---
 
