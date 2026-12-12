@@ -208,5 +208,4 @@ FraudMagnify uses `shap.TreeExplainer` for the selected XGBoost model (and `shap
 
 ## Author
 
-**Samira Sadeghi**
-M.Sc. Data Science candidate - Machine Learning and Applied AI Engineering
+**Samira Sadeghi** - Machine Learning and Applied AI Engineering
